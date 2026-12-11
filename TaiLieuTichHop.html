@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tích hợp Tracking SDK 2.0 cho app Android</title>
+<style>
+:root {
+  --bg: #ffffff; --bg-soft: #f6f7f9; --bg-code: #f3f4f6; --fg: #1f2328; --fg-soft: #59636e;
+  --line: #d8dee4; --accent: #0b63ce; --accent-soft: #e8f1fd;
+  --ok: #1a7f37; --ok-soft: #e7f5eb; --warn: #9a6700; --warn-soft: #fff6dd; --bad: #c62828; --bad-soft: #fdecec;
+  --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1115; --bg-soft: #161a20; --bg-code: #1b2028; --fg: #e6e8eb; --fg-soft: #9aa4b2;
+    --line: #2b313a; --accent: #5aa2ff; --accent-soft: #162538;
+    --ok: #4ac26b; --ok-soft: #13261a; --warn: #e3b341; --warn-soft: #2a2312; --bad: #ff7b72; --bad-soft: #2d1716;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1115; --bg-soft: #161a20; --bg-code: #1b2028; --fg: #e6e8eb; --fg-soft: #9aa4b2;
+  --line: #2b313a; --accent: #5aa2ff; --accent-soft: #162538;
+  --ok: #4ac26b; --ok-soft: #13261a; --warn: #e3b341; --warn-soft: #2a2312; --bad: #ff7b72; --bad-soft: #2d1716;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 16px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); max-width: 1220px; margin: 0 auto; }
+nav.toc { position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto;
+  padding: 28px 18px 28px 20px; border-right: 1px solid var(--line); font-size: 14px; }
+nav.toc .brand { font-weight: 700; font-size: 15px; margin-bottom: 14px; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; counter-reset: toc; }
+nav.toc li { counter-increment: toc; margin: 2px 0; }
+nav.toc li a { display: block; padding: 5px 8px; border-radius: 6px; color: var(--fg-soft); }
+nav.toc li a::before { content: counter(toc) ". "; color: var(--fg-soft); }
+nav.toc li a:hover, nav.toc li a.active { background: var(--accent-soft); color: var(--accent); text-decoration: none; }
+main { padding: 36px 48px 80px; min-width: 0; }
+header.hero h1 { font-size: 30px; line-height: 1.25; margin: 0 0 8px; }
+header.hero p.lead { color: var(--fg-soft); margin: 0 0 16px; font-size: 17px; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.chip { font-size: 13px; padding: 3px 10px; border-radius: 999px; background: var(--bg-soft); border: 1px solid var(--line); color: var(--fg-soft); }
+.chip b { color: var(--fg); font-weight: 600; }
+section { padding-top: 28px; margin-top: 28px; border-top: 1px solid var(--line); }
+h2 { font-size: 23px; margin: 0 0 12px; scroll-margin-top: 16px; }
+h3 { font-size: 18px; margin: 26px 0 8px; }
+p, li { max-width: 78ch; }
+code { font-family: var(--mono); font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; font-size: 0.88em; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+.code { position: relative; margin: 12px 0 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-code); }
+.code-title { font: 12px var(--mono); color: var(--fg-soft); padding: 7px 12px; border-bottom: 1px solid var(--line); }
+.code pre { margin: 0; padding: 14px 14px; overflow-x: auto; }
+.code pre code { background: none; padding: 0; font-size: 13px; line-height: 1.45; white-space: pre; }
+.copy { position: absolute; top: 6px; right: 6px; font: 12px inherit; padding: 3px 9px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--fg-soft); cursor: pointer; }
+.copy:hover { color: var(--accent); border-color: var(--accent); }
+.code-title + .copy { top: 3px; }
+table { border-collapse: collapse; width: 100%; margin: 12px 0 18px; font-size: 14.5px; display: block; overflow-x: auto; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+th { background: var(--bg-soft); font-weight: 600; white-space: nowrap; }
+.note { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 10px 14px; border-radius: 6px; margin: 14px 0; }
+.note.warn { border-color: var(--warn); background: var(--warn-soft); }
+.note.bad { border-color: var(--bad); background: var(--bad-soft); }
+.note.ok { border-color: var(--ok); background: var(--ok-soft); }
+.note p { margin: 4px 0; }
+.steps { counter-reset: step; list-style: none; padding: 0; }
+.steps > li { counter-increment: step; position: relative; padding-left: 40px; margin: 10px 0; max-width: none; }
+.steps > li::before { content: counter(step); position: absolute; left: 0; top: 1px; width: 26px; height: 26px;
+  border-radius: 50%; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; display: grid; place-items: center; }
+.flow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0; font-size: 14px; }
+.flow span.box { border: 1px solid var(--line); background: var(--bg-soft); border-radius: 8px; padding: 6px 10px; }
+.flow span.arrow { color: var(--fg-soft); }
+details { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 12px 0; }
+details summary { cursor: pointer; font-weight: 600; }
+.kbd { font-family: var(--mono); font-size: 13px; }
+.theme-toggle { margin-top: 18px; font-size: 13px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--fg-soft); cursor: pointer; }
+nav.toc li.part { counter-increment: none; margin: 16px 0 4px 8px; font-size: 12px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .05em; color: var(--fg-soft); }
+nav.toc li.part:first-child { margin-top: 0; }
+.part-title { margin-top: 44px; padding: 6px 12px; border-radius: 6px; background: var(--accent-soft); color: var(--accent);
+  font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+.part-title + section { border-top: none; margin-top: 8px; }
+footer { margin-top: 48px; color: var(--fg-soft); font-size: 13px; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  nav.toc { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--line); padding: 16px; }
+  main { padding: 24px 16px 60px; }
+  header.hero h1 { font-size: 25px; }
+}
+@media print { nav.toc, .copy, .theme-toggle { display: none; } .layout { display: block; } }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="toc" aria-label="Mục lục">
+  <div class="brand">Tracking SDK 2.0</div>
+  <ol>
+    <li class="part">Bắt buộc</li>
+    <li><a href="#yeu-cau">Yêu cầu</a></li>
+    <li><a href="#nhanh">Tích hợp nhanh (4 bước)</a></li>
+    <li class="part">Tùy chọn</li>
+    <li><a href="#page">Màn hình (page_id)</a></li>
+    <li><a href="#dang-nhap">Đăng nhập / đăng xuất</a></li>
+    <li><a href="#event">Event riêng của app</a></li>
+    <li><a href="#chuan">Event chuẩn khác</a></li>
+    <li><a href="#deeplink">Deeplink và App Link</a></li>
+    <li><a href="#nguon-cai">Nguồn cài, deeplink hoãn</a></li>
+    <li><a href="#lop-boc">Lớp bọc</a></li>
+    <li class="part">Tham khảo</li>
+    <li><a href="#demo">App demo</a></li>
+  </ol>
+  <button class="theme-toggle" type="button" id="themeBtn">Sáng / tối</button>
+</nav>
+<main>
+<header class="hero">
+  <h1>Tích hợp Tracking SDK 2.0 vào app Android</h1>
+  <p class="lead">Gửi event lên server App Tracking Bank (<code>LogBatch</code>, <code>https://lg.lotus.vn/aptklin</code>), cùng định dạng với SDK iOS. <b>Phần Bắt buộc</b> là đủ để chạy; các phần <b>Tùy chọn</b> chỉ làm khi app cần. Mọi đoạn code trong trang đều có trong <a href="#demo">app demo <code>TrackingDemo</code></a>, đã chạy thử trên Android 17.</p>
+  <div class="meta">
+    <span class="chip">Thư viện <b>vcc.tracking.core:tracking-proto:2.0.0</b></span>
+    <span class="chip">Repo <b>release</b></span>
+    <span class="chip">Cập nhật <b>11/12/2026</b></span>
+  </div>
+</header>
+
+<div class="part-title">Bắt buộc</div>
+
+<section id="yeu-cau">
+<h2>Yêu cầu</h2>
+<table>
+  <tr><th>Mục</th><th>Yêu cầu</th></tr>
+  <tr><td><code>minSdk</code> (điện thoại thấp nhất chạy được)</td><td>≥ 23 (Android 6.0)</td></tr>
+  <tr><td><code>compileSdk</code> (bộ SDK trên máy dev, không liên quan máy người dùng)</td><td>≥ 33</td></tr>
+  <tr><td>Kotlin</td><td>≥ 2.1 nếu app viết Kotlin (app thuần Java không giới hạn)</td></tr>
+  <tr><td>JDK khi build</td><td>≥ 17</td></tr>
+  <tr><td>OkHttp của app (nếu có)</td><td>4.12 hoặc 5.x đều chạy</td></tr>
+</table>
+<p>Quyền được <b>tự gộp</b> vào app, không cần khai báo: <code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>, <code>com.google.android.gms.permission.AD_ID</code> (GAID), <code>BIND_GET_INSTALL_REFERRER_SERVICE</code> (nguồn cài từ CH Play).</p>
+<div class="note warn"><p>Có quyền <code>AD_ID</code> thì phải khai báo <b>dùng Advertising ID</b> trong Play Console (Nội dung ứng dụng → Mã nhận dạng quảng cáo, và mục An toàn dữ liệu). App không muốn dùng GAID: <code>&lt;uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove"/&gt;</code>, SDK gửi chuỗi toàn số 0.</p></div>
+<div class="note"><p><b>Trước khi bắt đầu</b>, xin team data: danh sách <code>event_id</code> và <code>page_id</code> của app, và xác nhận server nhận <code>app_id</code> (package) của app.</p></div>
+</section>
+
+<section id="nhanh">
+<h2>Tích hợp nhanh (4 bước)</h2>
+<p>Bốn bước này đủ để server nhận <code>app_open</code>, <code>resume_app</code>, <code>app_pause</code>, màn hình (<code>open_page</code> / <code>close_page</code>), deeplink, nguồn cài CH Play và thông tin thiết bị. Không cần file <code>.proto</code>.</p>
+<ol class="steps">
+<li><b>Thêm SDK.</b> Một dòng <code>tracking-proto</code> tự kéo theo phần lõi <code>tracking</code>, <code>protobuf-javalite</code>, GAID và Install Referrer.
+<div class="code"><div class="code-title">settings.gradle.kts</div><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        // Tracking SDK 2.0, tải không cần đăng nhập
+        maven(url = uri("https://msh-jfrog.sohatv.vn:443/artifactory/vcc-tracking-v2-gradle-release-local/"))
+    }
+}</code></pre></div>
+<div class="code"><div class="code-title">app/build.gradle.kts</div><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">dependencies {
+    implementation("vcc.tracking.core:tracking-proto:2.0.0")
+}</code></pre></div></li>
+<li><b>Tạo event <code>app_open</code>.</b> Một dòng, đặt ở package nào cũng được. (demo: <code>OpenApp.kt</code>)
+<div class="code"><div class="code-title">OpenApp.kt</div><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">import mine.tracking.proto.EventIds
+import mine.tracking.proto.ProtoEvent
+
+/** app_open (event 1). SDK tự thêm deeplink, nguồn cài, GAID... Không đổi tên class / package sau khi phát hành. */
+class OpenApp : ProtoEvent(EventIds.APP_OPEN)</code></pre></div></li>
+<li><b>Tạo tracker một lần</b> trong <code>Application</code> (class khai ở <code>android:name</code> của thẻ <code>&lt;application&gt;</code>). (demo: <code>DemoApp.kt</code>)
+<div class="code"><div class="code-title">MyApplication.kt</div><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">class MyApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        tracker = LogBatchTracker.create(
+            this,
+            LogBatchConfig.Builder(SERVICE_ID, "https://lg.lotus.vn/aptklin")
+                .logJson(BuildConfig.DEBUG)   // bản debug in JSON event / lô ra logcat (tag TrackingSDK)
+                .build()
+        )
+    }
+
+    companion object {
+        const val SERVICE_ID = 9001   // số bất kỳ, chọn một lần rồi giữ nguyên mãi
+        lateinit var tracker: LogBatchTracker
+            private set
+    }
+}</code></pre></div>
+<div class="note warn">
+<p><b>Chỉ tạo một tracker cho cả app</b>, và tạo trong <code>Application.onCreate</code> (trước activity đầu tiên). Tạo hai lần thì mỗi lần app quay lại từ nền sẽ gửi hai <code>resume_app</code>; tạo muộn thì mất <code>open_page</code> của màn đầu.</p>
+</div></li>
+<li><b>Gọi ở activity mở đầu.</b> (demo: <code>MainActivity.kt</code>)
+<div class="code"><div class="code-title">Activity mở đầu</div><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    // ...
+    MyApplication.tracker.trackAppOpen(OpenApp(), intent?.data)
+}
+
+// Chỉ cần nếu activity này nhận link / thông báo (launchMode singleTop hoặc singleTask)
+override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    MyApplication.tracker.onDeeplink(intent.data)
+}</code></pre></div>
+<p>Activity mở bằng launcher (Splash) khác activity nhận link (Main): gọi <code>trackAppOpen</code> ở <code>onCreate</code> của cả hai. SDK chỉ gửi một <code>app_open</code> mỗi lần khởi động; lần gọi sau chỉ chuyển link sang <code>onDeeplink</code>.</p></li>
+</ol>
+<details><summary>Cùng bốn bước, viết bằng Java</summary>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="lang-java">// OpenApp.java
+public class OpenApp extends ProtoEvent {
+    public OpenApp() { super(EventIds.APP_OPEN); }
+}
+
+// MyApplication.java
+public class MyApplication extends Application {
+    private static LogBatchTracker tracker;
+
+    public static LogBatchTracker tracker() { return tracker; }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        tracker = LogBatchTracker.create(this,
+                new LogBatchConfig.Builder(9001, "https://lg.lotus.vn/aptklin")
+                        .logJson(BuildConfig.DEBUG)
+                        .build());
+    }
+}
+
+// Activity mở đầu
+@Override protected void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
+    MyApplication.tracker().trackAppOpen(new OpenApp(), getIntent().getData());
+}
+
+@Override protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    MyApplication.tracker().onDeeplink(intent.getData());
+}</code></pre></div>
+</details>
+<div class="note ok">
+<p><b>Xong.</b> Từ đây SDK tự lo:</p>
+<ul>
+<li><code>resume_app</code> mỗi lần app quay lại từ nền, <code>app_pause</code> khi xuống nền, <code>app_close</code> của phiên trước, <code>app_update</code> khi đổi phiên bản.</li>
+<li><code>open_page</code> / <code>close_page</code> theo từng Activity (<code>page_id</code> mặc định là tên class, xem <a href="#page">Màn hình</a>).</li>
+<li><code>DeviceContext</code> (máy, OS, app, GAID, nhà mạng…), <code>event_uuid</code>, giờ, mạng cho mọi event.</li>
+<li>Lưu SQLite, gom lô (30 giây hoặc 50 event), retry, chỉ gửi khi có mạng và app ở foreground; app bị tắt thì gửi bù ở lần mở sau.</li>
+</ul>
+<p>Người dùng là khách (<code>user_id = "-1"</code>) cho đến khi app gọi <code>setUserId</code> / <code>loginSuccess</code> (<a href="#dang-nhap">tùy chọn</a>).</p>
+</div>
+</section>
+
+<div class="part-title">Tùy chọn: làm khi app cần</div>
+
+<section id="page">
+<h2>Màn hình (<code>page_id</code>)</h2>
+<p>SDK tự phát <code>open_page</code> (7) mỗi khi một Activity <code>onResume</code> (kể cả Back, app về foreground; <code>page_load_id</code> mới, <code>referer</code> = màn trước) và <code>close_page</code> (5, <code>durationMs</code>) khi <code>onPause</code>. Xoay màn hình không phát event. Event khác track trong lúc đó mang <code>page_id</code> / <code>page_load_id</code> của màn đang mở.</p>
+<div class="code"><div class="code-title">Kotlin (demo: MainActivity, DetailActivity)</div><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">// Activity: khai page_id (team data cấp). Không khai thì SDK dùng tên class, vd "DetailActivity".
+class DetailActivity : AppCompatActivity(), TrackableScreen {
+    override val trackingPageId = "detail"
+    override val trackingCategoryId = "demo"   // tùy chọn → content.category_id
+}
+
+// Màn không phải Activity (Fragment, tab, Compose): gọi khi màn hiện ra. Cùng trang / tab thì không phát gì.
+MyApplication.tracker.setPage("home", tabName = "hot")
+
+// Không muốn SDK tự mở trang theo tên class cho một số Activity (splash, màn chứa):
+LogBatchConfig.Builder(SERVICE_ID, URL).excludePages("SplashActivity")   // hoặc .pageFromClassName(false)</code></pre></div>
+<p>Activity của thư viện (<code>androidx.</code>, <code>com.google.android.</code>…) luôn bị bỏ qua. <code>setPage</code> gọi trước khi có màn nào hiện (vd trong <code>onCreate</code> của Splash bị loại) được giữ cho màn kế tiếp, và <code>app_open</code> mang <code>page_id</code> đó.</p>
+</section>
+
+<section id="dang-nhap">
+<h2>Đăng nhập / đăng xuất</h2>
+<p>Chỉ cần nếu app có tài khoản. SDK tự gửi hết event của user cũ trước khi đổi user.</p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">// Application.onCreate, ngay sau khi tạo tracker: user đã đăng nhập từ lần trước (null = khách)
+tracker.setUserId(savedUserIdOrNull)
+
+// Đăng nhập / đăng ký thành công (3004): gửi hết event cũ, đổi user, gửi ngay
+MyApplication.tracker.loginSuccess(
+    userId,
+    LoginSuccess(authMethod = "phone", isNewUser = true)
+        .hashPhone(phone)          // chỉ gửi SHA-256, không lưu số gốc (tùy chọn; có hashEmail)
+)
+
+// Thoát màn đăng nhập giữa chừng (3003)
+MyApplication.tracker.track(LoginCancel("google"))
+
+// Đăng xuất (3005): gửi ngay với user hiện tại, rồi về khách
+MyApplication.tracker.logout(Logout("user_action"))   // hoặc "token_expired"</code></pre></div>
+</section>
+
+<section id="event">
+<h2>Event riêng của app</h2>
+<p>Kế thừa <code>ProtoEvent(eventId)</code> với <code>event_id</code> team data cấp. Trường nội dung có sẵn của server dùng <code>content()</code> (<code>itemId</code>, <code>categoryId</code>, <code>boxId</code>, <code>postId</code>, <code>tagId</code>, <code>groupId</code>, <code>boardId</code>); thông tin thêm dùng <code>putExtra(key, value)</code>. (demo: <code>ViewItem.kt</code>)</p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">class ViewItem(itemId: String, source: String) : ProtoEvent(EVENT_ID) {
+    init {
+        content().itemId = itemId          // trường có sẵn trong ContentInfo của server
+        putExtra("source", source)         // extra: map String -&gt; String, null gửi thành ""
+    }
+    companion object { const val EVENT_ID = 9999 }   // thay bằng mã thật
+}
+
+MyApplication.tracker.track(ViewItem("sp-1", "home"))               // vào hàng đợi, gửi theo lô
+MyApplication.tracker.track(ViewItem("sp-2", "push"), force = true) // gửi ngay
+MyApplication.tracker.flush()                                       // gửi ngay mọi event đang chờ</code></pre></div>
+<table>
+  <tr><th>Cách gửi</th><th>Khi nào</th></tr>
+  <tr><td><code>track(event)</code></td><td>Mặc định. Gửi theo lô mỗi 30 giây hoặc khi đủ 50 event. Event chuẩn mức HIGH (đăng nhập, thông báo…) mặc định gửi ngay.</td></tr>
+  <tr><td><code>track(event, force = true)</code></td><td>Event quan trọng cần lên ngay (mua hàng, mở từ push).</td></tr>
+</table>
+<div class="note bad"><p>Event được lưu DB theo <b>tên class đầy đủ và tên field</b>. Đổi tên class, package hoặc field sau khi phát hành làm mất event đang chờ gửi. R8 không ảnh hưởng: SDK tự gộp rule giữ tên.</p></div>
+</section>
+
+<section id="chuan">
+<h2>Event chuẩn khác</h2>
+<p>Theo đặc tả "Spec Logging App SDK" của team data; mọi key khai báo luôn được gửi (<code>""</code> khi thiếu).</p>
+<div class="code"><div class="code-title">Kotlin (demo: MainActivity)</div><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">// Bấm nút (2007)
+tracker.track(Click("buy_button", value = "sp-1", status = "success", position = 1))
+
+// Kết quả xin quyền (20)
+tracker.track(PermissionResult("notification", if (granted) "granted" else "denied", "onboarding"))
+
+// Nhận push (2008, SDK tự điền appState = foreground / background), vd trong FirebaseMessagingService.onMessageReceived
+tracker.track(NotifyReceive(type = "promo", notifyType = "fcm", subType = "new_item", ownerId = "sp-3"))
+
+// Người dùng bấm thông báo (2009); targetPath tự lấy từ deeplinkUrl
+tracker.track(NotifyClick(type = "promo", notifyType = "fcm", ownerId = "sp-3", deeplinkUrl = intent.dataString))</code></pre></div>
+<p><code>app_open</code> (1), <code>resume_app</code> (12), <code>app_pause</code> (11), <code>app_close</code> (10), <code>app_update</code> (19), <code>open_page</code> (7), <code>close_page</code> (5) do SDK tự phát: app không track các event này.</p>
+</section>
+
+<section id="deeplink">
+<h2>Deeplink và App Link</h2>
+<p>Link mở app (scheme riêng, App Link https) được SDK ghi vào <code>app_open</code> (app chưa chạy) hoặc <code>resume_app</code> (app đang chạy / ở nền, gửi ngay): <code>deeplinkUrl</code>, <code>parsedClickId</code>, <code>targetPath</code>. Click id đọc theo thứ tự tham số <code>click_id</code>, <code>adm_clk</code>, <code>clk</code>.</p>
+<div class="code"><div class="code-title">AndroidManifest.xml</div><button class="copy" type="button">Copy</button><pre><code class="lang-xml">&lt;!-- singleTop (hoặc singleTask): link mở khi app đang chạy đi vào onNewIntent --&gt;
+&lt;activity
+    android:name=".MainActivity"
+    android:exported="true"
+    android:launchMode="singleTop"&gt;
+    &lt;!-- Scheme riêng: myapp://detail?id=123&amp;click_id=abc --&gt;
+    &lt;intent-filter&gt;
+        &lt;action android:name="android.intent.action.VIEW" /&gt;
+        &lt;category android:name="android.intent.category.DEFAULT" /&gt;
+        &lt;category android:name="android.intent.category.BROWSABLE" /&gt;
+        &lt;data android:scheme="myapp" /&gt;
+    &lt;/intent-filter&gt;
+    &lt;!-- App Link: https://link.example.vn/app?... mở thẳng app (cần assetlinks.json) --&gt;
+    &lt;intent-filter android:autoVerify="true"&gt;
+        &lt;action android:name="android.intent.action.VIEW" /&gt;
+        &lt;category android:name="android.intent.category.DEFAULT" /&gt;
+        &lt;category android:name="android.intent.category.BROWSABLE" /&gt;
+        &lt;data android:scheme="https" android:host="link.example.vn" android:path="/app" /&gt;
+    &lt;/intent-filter&gt;
+&lt;/activity&gt;</code></pre></div>
+<p>App Link chỉ mở thẳng app khi <code>https://&lt;domain&gt;/.well-known/assetlinks.json</code> có package và SHA-256 của <b>khóa ký app trên Play</b> (Play Console → App signing; không phải khóa upload). Kiểm tra: <code>adb shell pm get-app-links &lt;package&gt;</code> phải ra <code>verified</code>. Link do hệ thống Dynamic Link Admicro tạo: đăng ký package + SHA-256 trên hệ thống đó, khai báo cả domain link ngắn lẫn domain mở app.</p>
+</section>
+
+<section id="nguon-cai">
+<h2>Nguồn cài, deeplink hoãn</h2>
+<p>SDK đọc nguồn cài từ CH Play (Install Referrer) một lần mỗi lượt cài và gửi kèm mọi <code>app_open</code> (<code>installSource</code>, <code>installReferrer</code>, <code>referrerClickId</code>, <code>referrerClickTs</code>, <code>installBeginTs</code>, <code>referrerStatus</code>). Không cần gọi gì thêm.</p>
+<h3>Deeplink hoãn</h3>
+<p>Người dùng bấm link khi chưa cài app → CH Play (link có tham số <code>referrer</code>) → cài → mở app: app nhận lại link để mở đúng màn. Trả một lần mỗi lượt cài, chỉ trong 24 giờ sau khi cài. <b>SDK không tự điều hướng.</b></p>
+<div class="code"><div class="code-title">onCreate của activity mở đầu, sau trackAppOpen</div><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">if (savedInstanceState == null) {
+    MyApplication.tracker.fetchDeferredDeeplink { link -&gt;    // gọi lại trên main thread
+        if (link != null) route(link.uri())                    // link.url / link.target / link.clickId / link.params
+    }
+}</code></pre></div>
+<h3>Đọc nguồn cài trong app</h3>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">MyApplication.tracker.fetchInstallReferrer { info -&gt;      // main thread; cùng dữ liệu với extra của app_open
+    // info.status (OK, SIMULATED, FEATURE_NOT_SUPPORTED…), info.referrer, info.params, info.clickId
+    if (info.isDebugTrace) showInstallDebugPopup(info)     // chỉ khi link có admdebug=trace: popup kiểm tra link
+}</code></pre></div>
+<h3>Tạo link cài app (<code>InstallLink</code>)</h3>
+<p>Cho trang web, QR, marketing: link CH Play có <code>referrer</code> đúng định dạng SDK đọc lại sau khi cài.</p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">val link = InstallLink.Builder("com.example.app")
+    .clickId(InstallLink.newClickId())        // hoặc click_id do trang web sinh
+    .deeplink("myapp://detail?id=sp-9")        // màn mở sau khi cài (hoặc .target("/detail/sp-9"))
+    .utmSource("share")
+    .utmCampaign("bai_viet")
+    .param("ref_code", "ABC123")               // key tự đặt: nằm trong installReferrer
+    .build()
+
+link.playUrl     // https://play.google.com/store/apps/details?id=com.example.app&amp;referrer=click_id%3D...
+link.marketUrl   // market://details?id=...&amp;referrer=...  (mở thẳng app CH Play)
+link.referrer    // click_id=...&amp;deeplink=...&amp;utm_source=share&amp;...  (giá trị app nhận sau khi cài)</code></pre></div>
+<div class="note warn">
+<p>Link CH Play chỉ dành cho người <b>chưa cài</b> app. Không dùng key <code>gclid</code>, không đưa thông tin cá nhân vào link. Trang web tự tạo link thì: mỗi key/value chỉ thoát <code>% &amp; = + #</code>, nối bằng <code>&amp;</code>, rồi URL-encode cả chuỗi <b>một lần</b>.</p>
+<p><b>Thử khi chưa lên CH Play</b> (chỉ bản debug): <code>InstallReferrer.simulate(context, link.referrer)</code> rồi khởi động lại app: <code>app_open</code> có <code>referrerStatus = SIMULATED</code> và <code>fetchDeferredDeeplink</code> trả link (nút "Tạo link cài app → Giả lập cài" của app demo).</p>
+</div>
+</section>
+
+<section id="lop-boc">
+<h2>Lớp bọc (không bắt buộc)</h2>
+<p>Gọi thẳng <code>MyApplication.tracker</code> là đủ. Lớp bọc chỉ có ích khi app muốn bật/tắt SDK theo flavor, gom URL / service id / logger vào một file, gọi từ Java bằng hàm tĩnh, hoặc thay bằng bản giả khi viết test. Khi viết lớp bọc vẫn chỉ gọi <code>LogBatchTracker.create</code> một lần, và nên bọc lời gọi SDK để lỗi tracking không làm crash app:</p>
+<div class="code"><div class="code-title">Tracking.kt</div><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">object Tracking {
+    @Volatile private var tracker: LogBatchTracker? = null
+
+    @JvmStatic fun init(app: Application) {
+        if (tracker != null) return
+        tracker = runCatching {
+            LogBatchTracker.create(app, LogBatchConfig.Builder(9001, "https://lg.lotus.vn/aptklin")
+                .logJson(BuildConfig.DEBUG).build())
+        }.onFailure { Log.e("Tracking", "init lỗi", it) }.getOrNull()
+    }
+
+    @JvmStatic @JvmOverloads fun track(event: ProtoEvent, force: Boolean = event.highPriority) {
+        runCatching { tracker?.track(event, force) }.onFailure { Log.e("Tracking", "track lỗi", it) }
+    }
+
+    @JvmStatic fun trackAppOpen(intent: Intent?) { runCatching { tracker?.trackAppOpen(OpenApp(), intent?.data) } }
+    @JvmStatic fun onDeeplink(uri: Uri?) { runCatching { tracker?.onDeeplink(uri) } }
+}</code></pre></div>
+</section>
+
+<div class="part-title">Tham khảo</div>
+
+<section id="demo">
+<h2>App demo</h2>
+<p>Project Android riêng <code>TrackingDemo</code> (<a href="https://github.com/DuongVcc/TrackingV2Demo">github.com/DuongVcc/TrackingV2Demo</a>): app nhỏ lấy SDK từ repo release đúng như app của bạn, mỗi nút gọi một chức năng ở trên, khung log ở cuối màn hiện event SDK ghi nhận, lô gửi đi và response của server. Kèm server giả <code>tools/mock_server.py</code> để thử mà không ghi dữ liệu thật.</p>
+<p>Yêu cầu: JDK 17+, Android SDK (compileSdk 37), Python 3. Mở bằng Android Studio (File → Open thư mục <code>TrackingDemo</code>) hoặc chạy bằng dòng lệnh:</p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="lang-bash"># Terminal 1 — trong thư mục TrackingDemo: server giả (không ghi dữ liệu thật), in từng event nhận được
+python3 tools/mock_server.py              # Windows: python tools\mock_server.py
+
+# Terminal 2 — cho máy ảo / điện thoại cắm USB gọi được 127.0.0.1:8000 của máy tính, rồi cài app
+adb reverse tcp:8000 tcp:8000
+./gradlew installDebug                    # Windows: gradlew.bat installDebug
+
+# Gửi lên server khác
+./gradlew installDebug -PtrackingUrl="https://lg.lotus.vn/aptklin"
+
+# Mở bằng deeplink (app đang chạy → resume_app; app đã tắt → app_open)
+adb shell "am start -a android.intent.action.VIEW -d 'trackingbasic://detail?id=sp-5&amp;click_id=thu-1'"
+
+# Xem log SDK và các event server giả đã nhận
+adb logcat -s TrackingSDK
+curl http://127.0.0.1:8000/_events</code></pre></div>
+<h3>Code</h3>
+<table>
+  <tr><th>File</th><th>Nội dung</th></tr>
+  <tr><td><code>settings.gradle.kts</code>, <code>app/build.gradle.kts</code></td><td>Bước 1: repo release và dòng <code>implementation</code> của SDK</td></tr>
+  <tr><td><code>event/OpenApp.kt</code>, <code>event/ViewItem.kt</code></td><td>Bước 2 và event riêng</td></tr>
+  <tr><td><code>DemoApp.kt</code></td><td>Bước 3: tạo tracker, <code>setUserId</code>, <code>debugListener</code> cho khung log</td></tr>
+  <tr><td><code>MainActivity.kt</code></td><td>Bước 4, <code>TrackableScreen</code>, tab (<code>setPage</code>), event riêng / force / flush, <code>Click</code>, đăng nhập / hủy / đăng xuất, quyền + thông báo, nguồn cài, <code>InstallLink</code>, deeplink hoãn, điều hướng theo link</td></tr>
+  <tr><td><code>DetailActivity.kt</code></td><td>Màn thứ hai (<code>page_id</code> <code>detail</code>), đích của deeplink</td></tr>
+  <tr><td><code>AndroidManifest.xml</code></td><td><code>android:name</code> của Application, <code>singleTop</code> + deeplink <code>trackingbasic://</code></td></tr>
+  <tr><td><code>ui/DemoUi.kt</code></td><td>Chỉ là giao diện của demo (card, nút, khung log), không gọi SDK</td></tr>
+</table>
+<h3>Nút và event server nhận</h3>
+<table>
+  <tr><th>Nút</th><th>Event server nhận</th></tr>
+  <tr><td>Mở app</td><td><code>open_page</code> <code>home</code>, <code>app_open</code> 25 extra</td></tr>
+  <tr><td>Event riêng / Event gửi ngay / Click</td><td><code>9999</code> (<code>source</code>), <code>9999</code> gửi ngay, <code>2007</code> (<code>elementName</code>, <code>value</code>)</td></tr>
+  <tr><td>Mở màn chi tiết, Quay lại</td><td><code>close_page</code> <code>home</code> → <code>open_page</code> <code>detail</code> → <code>close_page</code> <code>detail</code> → <code>open_page</code> <code>home</code></td></tr>
+  <tr><td>Tab Tin mới / Nổi bật</td><td><code>close_page</code> + <code>open_page</code> với <code>tabName</code> <code>new</code> / <code>hot</code></td></tr>
+  <tr><td>Đăng nhập / Hủy / Đăng xuất</td><td><code>3004</code> (<code>user_id</code> mới, <code>hashedPhone</code>), <code>3003</code>, <code>3005</code> rồi về khách</td></tr>
+  <tr><td>Xin quyền / Gửi thông báo thử → bấm thông báo</td><td><code>20</code> (<code>granted</code>), <code>2008</code> (<code>appState</code>), <code>2009</code> + <code>resume_app</code> có <code>deeplinkUrl</code>, <code>parsedClickId</code>, mở màn chi tiết</td></tr>
+  <tr><td>Xem nguồn cài / Tạo link cài app → Giả lập cài</td><td>App khởi động lại: <code>app_open</code> có <code>referrerStatus = SIMULATED</code>, <code>referrerClickId</code>; deeplink hoãn mở màn chi tiết <code>sp-9</code></td></tr>
+</table>
+<p>Bản release của demo bật R8 (<code>./gradlew assembleRelease</code>): app không cần thêm rule nào cho SDK.</p>
+</section>
+
+<footer>Tracking SDK 2.0 · hướng dẫn tích hợp cho app Android · app demo: <a href="https://github.com/DuongVcc/TrackingV2Demo">github.com/DuongVcc/TrackingV2Demo</a>.</footer>
+</main>
+</div>
+<script>
+document.querySelectorAll('.code').forEach(function (box) {
+  var btn = box.querySelector('.copy');
+  var code = box.querySelector('pre code');
+  btn.addEventListener('click', function () {
+    var text = code.innerText;
+    var done = function () { btn.textContent = 'Đã copy'; setTimeout(function () { btn.textContent = 'Copy'; }, 1400); };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else { fallback(); }
+    function fallback() {
+      var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) { btn.textContent = 'Lỗi copy'; }
+      document.body.removeChild(ta);
+    }
+  });
+});
+(function () {
+  var root = document.documentElement, btn = document.getElementById('themeBtn');
+  try { var t = localStorage.getItem('tracking-guide-theme'); if (t) root.setAttribute('data-theme', t); } catch (e) {}
+  btn.addEventListener('click', function () {
+    var dark = root.getAttribute('data-theme') ? root.getAttribute('data-theme') === 'dark'
+      : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    var next = dark ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem('tracking-guide-theme', next); } catch (e) {}
+  });
+})();
+(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav.toc li a'));
+  if (!('IntersectionObserver' in window)) return;
+  var obs = new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) {
+      if (en.isIntersecting) {
+        links.forEach(function (a) { a.classList.toggle('active', a.getAttribute('href') === '#' + en.target.id); });
+      }
+    });
+  }, { rootMargin: '0px 0px -70% 0px' });
+  document.querySelectorAll('main section').forEach(function (s) { obs.observe(s); });
+})();
+</script>
+</body>
+</html>

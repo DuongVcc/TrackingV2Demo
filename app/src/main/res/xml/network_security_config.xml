@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Cho phép HTTP thường (cleartext) chỉ tới server giả trên máy tính:
+    - 127.0.0.1 / localhost: dùng `adb reverse tcp:8000 tcp:8000` (máy ảo và máy thật cắm USB)
+    - 10.0.2.2: máy tính chạy emulator
+    Server thật (https://lg.lotus.vn/aptklin) dùng HTTPS, không cần file này. App thật không nên giữ các domain này.
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>
