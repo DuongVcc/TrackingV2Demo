@@ -22,8 +22,8 @@ class DemoApp : Application() {
         tracker = LogBatchTracker.create(
             this,
             LogBatchConfig.Builder(SERVICE_ID, BuildConfig.TRACKING_URL)
-                // Tạm thời: dịch vụ trả IP public cho local_ip (sau khi chốt, URL sẽ cố định trong SDK).
-                .publicIpUrl("https://api.ipify.org")
+                // IP public cho local_ip: mặc định tắt, SDK không gọi dịch vụ bên ngoài nào. Bật bằng
+                // .publicIpUrl("https://api.ipify.org") (dịch vụ bên thứ ba: thêm domain vào whitelist mạng của app).
                 // Bản debug in JSON từng event / lô ra logcat (tag TrackingSDK), giống log của SDK iOS.
                 .logJson(BuildConfig.DEBUG)
                 // Nhận JSON event, lô và response để hiện ở khung log của demo. App thật chỉ gắn ở bản debug.
@@ -35,7 +35,10 @@ class DemoApp : Application() {
     }
 
     companion object {
-        /** Service id: số bất kỳ, chọn một lần và giữ nguyên mãi (event chờ gửi trong DB gắn với số này). */
+        /**
+         * Service id: id hàng đợi trong máy, **không** gửi lên server. Chọn một số > 0 và giữ nguyên mãi: event chờ gửi
+         * trong DB gắn với số này, đổi số thì event của số cũ không được gửi nữa.
+         */
         const val SERVICE_ID: Int = 9001
 
         lateinit var tracker: LogBatchTracker
@@ -66,6 +69,10 @@ object DemoLog {
     private val lines = ArrayDeque<String>()
     private var onChange: (() -> Unit)? = null
 
+    /** Số response server đã nhận (đọc trên main thread); [MainActivity] dùng để chờ lô cuối trước khi khởi động lại. */
+    var responses: Int = 0
+        private set
+
     val listener: DebugLogListener = DebugLogListener { kind, eventId, json ->
         Log.d("TrackingDemo", "$kind $eventId\n$json")
         val line = when (kind) {
@@ -73,7 +80,10 @@ object DemoLog {
             DebugLogListener.Kind.BATCH -> "BATCH ${Regex("\"event_id\"").findAll(json).count()} event"
             DebugLogListener.Kind.RESPONSE -> "RESPONSE HTTP $eventId"
         }
-        main.post { add(line) }
+        main.post {
+            if (kind == DebugLogListener.Kind.RESPONSE) responses++
+            add(line)
+        }
     }
 
     fun add(line: String) {

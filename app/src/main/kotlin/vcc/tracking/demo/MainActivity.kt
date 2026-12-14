@@ -66,9 +66,10 @@ class MainActivity : AppCompatActivity(), TrackableScreen {
         setContentView(buildUi())
 
         // Bước 4: app_open (gửi ngay, kèm deeplink nếu app được mở bằng link). Mỗi lần khởi động SDK chỉ gửi một
-        // app_open; gọi lại (vd xoay màn hình tạo lại activity) chỉ chuyển link sang onDeeplink.
+        // app_open. Link chỉ lấy ở lần tạo đầu tiên: activity tạo lại (xoay màn hình, khôi phục sau khi process bị
+        // dừng) không gửi lại link cũ thành resume_app.
         trackNotificationClick(intent)
-        tracker.trackAppOpen(OpenApp(), intent?.data)
+        tracker.trackAppOpen(OpenApp(), if (savedInstanceState == null) appLink(intent?.data) else null)
         if (savedInstanceState == null) {
             route(intent?.data)
             // Deeplink hoãn: link người dùng bấm trước khi cài app (qua CH Play). Trả một lần mỗi lượt cài, trong 24 giờ.
@@ -86,7 +87,7 @@ class MainActivity : AppCompatActivity(), TrackableScreen {
         setIntent(intent)
         // Link mở khi app đang chạy / ở nền → resume_app kèm deeplink, gửi ngay.
         trackNotificationClick(intent)
-        tracker.onDeeplink(intent.data)
+        appLink(intent.data)?.let { tracker.onDeeplink(it) }
         route(intent.data)
     }
 
@@ -258,8 +259,23 @@ class MainActivity : AppCompatActivity(), TrackableScreen {
 
     /** Mở màn theo link `trackingbasic://detail?id=…` (link mở app, thông báo, deeplink hoãn). */
     private fun route(uri: Uri?) {
-        if (uri == null || uri.host != "detail") return
-        startActivity(DetailActivity.intent(this, uri.getQueryParameter("id") ?: "sp-1"))
+        val link = appLink(uri) ?: return
+        startActivity(DetailActivity.intent(this, link.getQueryParameter("id") ?: "sp-1"))
+    }
+
+    /**
+     * Kiểm tra link trước khi chuyển cho SDK hoặc mở màn: bất kỳ app / trang web nào cũng gửi được link
+     * `trackingbasic://…` tới app, nên chỉ nhận đúng scheme, màn và tham số app hiểu; link khác trả `null` (không gửi
+     * deeplink, không mở màn). `click_id` trong link do người ngoài tự điền được: server phải đối chiếu với log click
+     * trước khi tính là lượt click thật.
+     */
+    private fun appLink(uri: Uri?): Uri? {
+        if (uri == null || uri.scheme != "trackingbasic" || !uri.isHierarchical || uri.host != "detail") return null
+        val id = uri.getQueryParameter("id")
+        val clickId = uri.getQueryParameter("click_id")
+        if (id != null && !SAFE_VALUE.matches(id)) return null
+        if (clickId != null && !SAFE_VALUE.matches(clickId)) return null
+        return uri
     }
 
     private fun showInfo() {
@@ -273,13 +289,27 @@ class MainActivity : AppCompatActivity(), TrackableScreen {
         info.zip(values).forEach { (view, value) -> view.text = value }
     }
 
+    /**
+     * Gửi hàng đợi rồi khởi động lại app. Chờ server trả lời lô vừa gửi (dòng RESPONSE mới trong log) hoặc tối đa
+     * [RESTART_WAIT_MS] rồi mới dừng process: dừng giữa lúc đang gửi thì lô đó không mất (vẫn nằm trong DB) nhưng có
+     * thể bị gửi lại lần nữa ở lần mở sau nếu server đã nhận.
+     */
     private fun restartApp() {
+        val responsesBefore = DemoLog.responses
         tracker.flush()
         val restart = Intent.makeRestartActivityTask(packageManager.getLaunchIntentForPackage(packageName)!!.component)
-        Handler(Looper.getMainLooper()).postDelayed({
-            startActivity(restart)
-            Process.killProcess(Process.myPid())
-        }, 500)
+        val handler = Handler(Looper.getMainLooper())
+        val deadline = System.currentTimeMillis() + RESTART_WAIT_MS
+        handler.post(object : Runnable {
+            override fun run() {
+                if (DemoLog.responses == responsesBefore && System.currentTimeMillis() < deadline) {
+                    handler.postDelayed(this, 100)
+                    return
+                }
+                startActivity(restart)
+                Process.killProcess(Process.myPid())
+            }
+        })
     }
 
     private fun isDebuggable(): Boolean = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
@@ -299,7 +329,8 @@ class MainActivity : AppCompatActivity(), TrackableScreen {
                 "30 giây hoặc khi đủ 50 event, chỉ khi app đang mở và có mạng.\n" +
                 "• Kết quả xem ở khung Log SDK cuối màn: EVENT = SDK đã ghi event, BATCH = một lô được gửi, " +
                 "RESPONSE = server trả về (HTTP 200 là thành công).\n" +
-                "• Lúc mở app SDK đã tự gửi open_page (7, màn home) và app_open (1, 25 extra về thiết bị, nguồn cài, deeplink).",
+                "• Lúc mở app SDK đã tự gửi open_page (7, màn home) và app_open (1, 26 extra về thiết bị, nguồn cài, deeplink " +
+                "và chữ ký sig để server kiểm tra; login_success cũng có sig).",
         )
 
         val events = ui.card(content, "Event", "Event riêng của app và event chuẩn.")
@@ -428,5 +459,7 @@ class MainActivity : AppCompatActivity(), TrackableScreen {
     companion object {
         private const val CHANNEL_ID = "demo"
         private const val EXTRA_FROM_NOTIFICATION = "from_notification"
+        private const val RESTART_WAIT_MS = 5_000L
+        private val SAFE_VALUE = Regex("[A-Za-z0-9._-]{1,128}")
     }
 }

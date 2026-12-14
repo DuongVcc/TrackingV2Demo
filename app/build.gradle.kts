@@ -32,8 +32,12 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // Demo ký bản release bằng khóa debug để cài thử được; app thật dùng khóa riêng.
-            signingConfig = signingConfigs.getByName("debug")
+            // Mặc định bản release KHÔNG ký (chỉ để xem R8 build được). Muốn cài thử trên máy:
+            // ./gradlew installRelease -PsignReleaseWithDebugKey=true (khóa debug, chỉ để thử). App thật ký bằng khóa
+            // riêng, không bao giờ phát hành bản ký bằng khóa debug.
+            if (providers.gradleProperty("signReleaseWithDebugKey").orNull == "true") {
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
     }
 

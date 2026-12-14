@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Server giả để test Tracking SDK (chỉ dùng thư viện chuẩn của Python 3).
 
-Chạy:   python3 tools/mock_server.py [--port 8000]
+Chạy:   python3 tools/mock_server.py [--port 8000] [--host 0.0.0.0]
+        Mặc định chỉ nghe 127.0.0.1 (emulator qua 10.0.2.2, máy thật qua `adb reverse tcp:8000 tcp:8000`).
+        Máy thật gọi qua Wi-Fi/LAN thì thêm `--host 0.0.0.0`: khi đó mọi máy cùng mạng đều gọi được /_mode, /_events.
 Nhận:   POST bất kỳ đường dẫn nào (ví dụ /tracking). In ra số event trong lô, Content-Type, user_id, và với 5 event
         đầu: event_id, client_time_ms, page_id, các extra khác rỗng.
 Đổi cách trả lời (để test retry), gọi từ máy tính:
@@ -28,6 +30,7 @@ STATE = {"status": 200, "delay": 0, "drop": False}
 STATS = {"requests": 0, "events": 0, "accepted_events": 0}
 RECENT = []  # event nhận gần nhất, cho /_events
 RECENT_MAX = 200
+MAX_BODY = 16 * 1024 * 1024  # một lô tối đa 200 event × 64 KB ≈ 13 MB; lớn hơn thì trả 413, không đọc
 LOCK = threading.Lock()
 
 
@@ -137,7 +140,17 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404)
 
     def do_POST(self):
-        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            length = -1
+        if length < 0 or length > MAX_BODY:
+            # Không có / sai Content-Length hoặc quá lớn: trả lỗi và đóng kết nối, không đọc body vào RAM.
+            print(f"    Từ chối POST {self.path}: Content-Length={self.headers.get('Content-Length')!r}", flush=True)
+            self.close_connection = True
+            self.reply(411 if length < 0 else 413)
+            return
+        body = self.rfile.read(length)
         with LOCK:
             mode = dict(STATE)
         try:
@@ -175,10 +188,12 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--host", default="127.0.0.1",
+                    help="địa chỉ nghe; 0.0.0.0 = mọi máy trong mạng gọi được (cần khi máy thật gửi qua LAN)")
     args = ap.parse_args()
     sys.stdout.reconfigure(line_buffering=True)
-    print(f"Mock tracking server: http://0.0.0.0:{args.port}  (Ctrl+C để dừng)", flush=True)
-    ThreadingHTTPServer(("0.0.0.0", args.port), Handler).serve_forever()
+    print(f"Mock tracking server: http://{args.host}:{args.port}  (Ctrl+C để dừng)", flush=True)
+    ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()
 
 
 if __name__ == "__main__":

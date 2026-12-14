@@ -16,8 +16,9 @@ python3 tools/mock_server.py              # Windows: python tools\mock_server.py
 adb reverse tcp:8000 tcp:8000
 ./gradlew installDebug                    # Windows: gradlew.bat installDebug
 
-# Gửi lên server khác
-./gradlew installDebug -PtrackingUrl="https://lg.lotus.vn/aptklin"
+# Gửi lên server khác (server test do team server cấp). URL production chỉ dùng khi team server / data đồng ý:
+# dữ liệu test sẽ lẫn vào số liệu thật
+./gradlew installDebug -PtrackingUrl="<URL server test>"
 
 # Mở bằng deeplink (app đang chạy → resume_app; app đã tắt → app_open)
 adb shell "am start -a android.intent.action.VIEW -d 'trackingbasic://detail?id=sp-5&click_id=thu-1'"
@@ -41,4 +42,5 @@ Mở bằng Android Studio cũng được (File → Open thư mục này). Log S
 | `ui/DemoUi.kt` | Chỉ là giao diện của demo (card, nút, khung log), không gọi SDK |
 | `tools/mock_server.py` | Server giả: giải mã `LogBatch`, trả 200, `GET /_events` |
 
-Bản release bật R8 (`./gradlew assembleRelease`), không cần thêm rule nào cho SDK.
+Bản release bật R8 (`./gradlew assembleRelease`), không cần thêm rule nào cho SDK. Bản release mặc định không ký;
+cài thử trên máy: `./gradlew installRelease -PsignReleaseWithDebugKey=true` (khóa debug, chỉ để thử, không phát hành).
