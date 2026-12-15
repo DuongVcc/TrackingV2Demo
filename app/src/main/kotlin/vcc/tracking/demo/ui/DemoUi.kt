@@ -253,7 +253,7 @@ internal class DemoUi(private val activity: Activity) {
             val color = when {
                 line.startsWith("EVENT") -> 0xFF8AB4F8.toInt()
                 line.startsWith("BATCH") -> 0xFFF6C26B.toInt()
-                line.startsWith("RESPONSE HTTP 200") -> 0xFF81C995.toInt()
+                Regex("^RESPONSE HTTP 2\\d\\d").containsMatchIn(line) -> 0xFF81C995.toInt()
                 line.startsWith("RESPONSE") -> 0xFFF28B82.toInt()
                 else -> 0xFFC3C7D0.toInt()
             }

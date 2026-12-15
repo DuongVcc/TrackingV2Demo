@@ -60,7 +60,7 @@ kotlin {
 
 dependencies {
     // Dòng duy nhất cần cho SDK: kéo theo phần lõi tracking, protobuf-javalite, GAID và Install Referrer.
-    implementation("vcc.tracking.core:tracking-proto:2.0.0")
+    implementation("vcc.tracking.core:tracking-proto:2.0.1")
 
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("com.google.android.material:material:1.11.0")

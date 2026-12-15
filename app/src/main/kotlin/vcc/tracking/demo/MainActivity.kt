@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.view.View
 import android.widget.TextView
 import android.widget.Toast
@@ -37,6 +38,7 @@ import mine.tracking.proto.TrackableScreen
 import vcc.tracking.demo.event.OpenApp
 import vcc.tracking.demo.event.ViewItem
 import vcc.tracking.demo.ui.DemoUi
+import java.security.MessageDigest
 
 /**
  * Màn chính của demo: activity mở bằng launcher **và** nhận link (`singleTop`).
@@ -53,6 +55,7 @@ class MainActivity : AppCompatActivity(), TrackableScreen {
     private val ui = DemoUi(this)
     private lateinit var info: List<TextView>
     private lateinit var log: TextView
+    private val restartHandler = Handler(Looper.getMainLooper())
 
     /** Xin quyền thông báo (Android 13+) → event chuẩn `permission_result` (20). */
     private val notificationPermission =
@@ -72,12 +75,38 @@ class MainActivity : AppCompatActivity(), TrackableScreen {
         tracker.trackAppOpen(OpenApp(), if (savedInstanceState == null) appLink(intent?.data) else null)
         if (savedInstanceState == null) {
             route(intent?.data)
-            // Deeplink hoãn: link người dùng bấm trước khi cài app (qua CH Play). Trả một lần mỗi lượt cài, trong 24 giờ.
-            tracker.fetchDeferredDeeplink { link ->
-                if (link != null) {
-                    DemoLog.add("Deeplink hoãn: ${link.url.ifEmpty { link.target }} (click_id=${link.clickId})")
-                    route(link.uri()) // SDK không tự điều hướng: app tự mở màn tương ứng.
-                }
+            // SDK mặc định chưa thu gì tới khi người dùng đồng ý (requireConsent). Lần đầu: hỏi; app_open ở trên được
+            // SDK giữ lại và gửi ngay khi đồng ý.
+            if (!DemoPrefs.consentAsked(this)) askConsent() else if (tracker.hasConsent()) fetchDeferredDeeplink()
+        }
+    }
+
+    /** Hỏi đồng ý thu dữ liệu (app thật dùng màn / hộp thoại quyền riêng tư của mình, nối với CMP nếu có). */
+    private fun askConsent() {
+        AlertDialog.Builder(this)
+            .setTitle("Thu thập dữ liệu sử dụng")
+            .setMessage("Cho phép app ghi nhận cách bạn dùng app (màn hình, thao tác, thiết bị, nguồn cài) để cải thiện sản phẩm?")
+            .setCancelable(false)
+            .setPositiveButton("Đồng ý") { _, _ -> setConsent(true) }
+            .setNegativeButton("Không") { _, _ -> setConsent(false) }
+            .show()
+    }
+
+    /** `true`: SDK bắt đầu thu và gửi (kể cả app_open của lần mở này). `false`: dừng, xóa dữ liệu SDK đang lưu trên máy. */
+    private fun setConsent(granted: Boolean) {
+        tracker.setConsent(granted)
+        DemoPrefs.setConsentAsked(this)
+        showInfo()
+        toast(if (granted) "Đã đồng ý: SDK bắt đầu gửi" else "Đã từ chối: SDK không thu, đã xóa dữ liệu chờ gửi")
+        if (granted) fetchDeferredDeeplink()
+    }
+
+    /** Deeplink hoãn: link người dùng bấm trước khi cài app (qua CH Play). Trả một lần mỗi lượt cài, trong 24 giờ. */
+    private fun fetchDeferredDeeplink() {
+        tracker.fetchDeferredDeeplink { link ->
+            if (link != null) {
+                DemoLog.add("Deeplink hoãn: ${link.url.ifEmpty { link.target }} (click_id=${link.clickId})")
+                route(link.uri()) // SDK không tự điều hướng: app tự mở màn tương ứng.
             }
         }
     }
@@ -89,6 +118,12 @@ class MainActivity : AppCompatActivity(), TrackableScreen {
         trackNotificationClick(intent)
         appLink(intent.data)?.let { tracker.onDeeplink(it) }
         route(intent.data)
+    }
+
+    override fun onDestroy() {
+        // Không khởi động lại app từ activity đã bị hủy (vd xoay màn hình trong lúc chờ gửi lô cuối).
+        restartHandler.removeCallbacksAndMessages(null)
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -105,7 +140,7 @@ class MainActivity : AppCompatActivity(), TrackableScreen {
 
     // ---- Các chức năng (mỗi hàm là một nút) ----
 
-    /** Event riêng của app, gửi theo lô (mỗi 30 giây hoặc khi đủ 50 event). */
+    /** Event riêng của app, gửi theo lô (mỗi 15 giây hoặc khi đủ 20 event). */
     private fun trackCustomEvent() {
         tracker.track(ViewItem("sp-1", "home"))
         toast("Đã track view_item (gửi theo lô)")
@@ -182,7 +217,7 @@ class MainActivity : AppCompatActivity(), TrackableScreen {
         val open = Intent(this, MainActivity::class.java)
             .setAction(Intent.ACTION_VIEW)
             .setData(Uri.parse(deeplink))
-            .putExtra(EXTRA_FROM_NOTIFICATION, true)
+            .putExtra(EXTRA_NOTIFY_TOKEN, DemoPrefs.notifyToken(this))
         val pending = PendingIntent.getActivity(
             this, 1, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -199,9 +234,15 @@ class MainActivity : AppCompatActivity(), TrackableScreen {
         toast("Đã gửi thông báo, kéo thanh thông báo xuống để bấm")
     }
 
+    /**
+     * Chỉ tính là bấm thông báo khi intent mang đúng mã riêng của app ([DemoPrefs.notifyToken]): activity nhận link
+     * (exported), app khác gửi intent kèm extra thì không track `notify_click` được.
+     */
     private fun trackNotificationClick(intent: Intent?) {
-        if (intent?.getBooleanExtra(EXTRA_FROM_NOTIFICATION, false) != true) return
-        intent.removeExtra(EXTRA_FROM_NOTIFICATION)
+        val token = intent?.getStringExtra(EXTRA_NOTIFY_TOKEN) ?: return
+        intent.removeExtra(EXTRA_NOTIFY_TOKEN)
+        val expected = DemoPrefs.notifyToken(this)
+        if (!MessageDigest.isEqual(token.toByteArray(), expected.toByteArray())) return
         tracker.track(
             NotifyClick(type = "promo", notifyType = "local", subType = "new_item", ownerId = "sp-3",
                 deeplinkUrl = intent.dataString),
@@ -266,15 +307,20 @@ class MainActivity : AppCompatActivity(), TrackableScreen {
     /**
      * Kiểm tra link trước khi chuyển cho SDK hoặc mở màn: bất kỳ app / trang web nào cũng gửi được link
      * `trackingbasic://…` tới app, nên chỉ nhận đúng scheme, màn và tham số app hiểu; link khác trả `null` (không gửi
-     * deeplink, không mở màn). `click_id` trong link do người ngoài tự điền được: server phải đối chiếu với log click
-     * trước khi tính là lượt click thật.
+     * deeplink, không mở màn). Link dài quá [MAX_LINK_CHARS], quá [MAX_LINK_PARAMS] tham số, hoặc có tên / giá trị
+     * tham số lạ (mọi tham số, kể cả `click_id`, `adm_clk`, `clk`, `target`, `utm_*`) cũng bị bỏ. Click id trong link do
+     * người ngoài tự điền được: server phải đối chiếu với log click trước khi tính là lượt click thật.
      */
     private fun appLink(uri: Uri?): Uri? {
-        if (uri == null || uri.scheme != "trackingbasic" || !uri.isHierarchical || uri.host != "detail") return null
-        val id = uri.getQueryParameter("id")
-        val clickId = uri.getQueryParameter("click_id")
-        if (id != null && !SAFE_VALUE.matches(id)) return null
-        if (clickId != null && !SAFE_VALUE.matches(clickId)) return null
+        if (uri == null || uri.toString().length > MAX_LINK_CHARS) return null
+        if (uri.scheme != "trackingbasic" || !uri.isHierarchical || uri.host != "detail") return null
+        if (!uri.path.isNullOrEmpty() && uri.path != "/") return null
+        val names = uri.queryParameterNames
+        if (names.size > MAX_LINK_PARAMS) return null
+        for (name in names) {
+            if (!SAFE_NAME.matches(name)) return null
+            if (uri.getQueryParameters(name).any { !SAFE_VALUE.matches(it) }) return null
+        }
         return uri
     }
 
@@ -282,6 +328,7 @@ class MainActivity : AppCompatActivity(), TrackableScreen {
         val values = listOf(
             BuildConfig.TRACKING_URL,
             DemoApp.SERVICE_ID.toString(),
+            if (tracker.hasConsent()) "có" else "chưa / không (SDK không thu gì)",
             tracker.userId().let { if (it == "-1") "-1 (khách)" else it },
             tracker.sessionId(),
             tracker.devices.deviceId,
@@ -290,26 +337,31 @@ class MainActivity : AppCompatActivity(), TrackableScreen {
     }
 
     /**
-     * Gửi hàng đợi rồi khởi động lại app. Chờ server trả lời lô vừa gửi (dòng RESPONSE mới trong log) hoặc tối đa
-     * [RESTART_WAIT_MS] rồi mới dừng process: dừng giữa lúc đang gửi thì lô đó không mất (vẫn nằm trong DB) nhưng có
-     * thể bị gửi lại lần nữa ở lần mở sau nếu server đã nhận.
+     * Gửi hàng đợi rồi khởi động lại app. Chờ tới khi lô gửi sau lúc bấm có response (hoặc, nếu sau [IDLE_WAIT_MS] không
+     * có lô nào, không còn request đang chờ), tối đa [RESTART_WAIT_MS] (dài hơn read timeout 15 giây của SDK), rồi mới
+     * dừng process: dừng giữa lúc đang gửi thì lô đó không mất (vẫn nằm trong DB) nhưng có thể bị gửi lại ở lần mở sau
+     * nếu server đã nhận. Activity bị hủy trong lúc chờ thì không khởi động lại.
      */
     private fun restartApp() {
-        val responsesBefore = DemoLog.responses
+        restartHandler.removeCallbacksAndMessages(null)
+        val batchesBefore = DemoLog.batches
         tracker.flush()
         val restart = Intent.makeRestartActivityTask(packageManager.getLaunchIntentForPackage(packageName)!!.component)
-        val handler = Handler(Looper.getMainLooper())
-        val deadline = System.currentTimeMillis() + RESTART_WAIT_MS
-        handler.post(object : Runnable {
+        val start = SystemClock.elapsedRealtime()
+        restartHandler.post(object : Runnable {
             override fun run() {
-                if (DemoLog.responses == responsesBefore && System.currentTimeMillis() < deadline) {
-                    handler.postDelayed(this, 100)
+                val waited = SystemClock.elapsedRealtime() - start
+                val sent = DemoLog.batches > batchesBefore
+                val done = !DemoLog.awaitingResponse && (sent || waited >= IDLE_WAIT_MS)
+                if (!done && waited < RESTART_WAIT_MS) {
+                    restartHandler.postDelayed(this, 100)
                     return
                 }
                 startActivity(restart)
                 Process.killProcess(Process.myPid())
             }
         })
+        toast("Đang chờ gửi xong lô cuối (tối đa ${RESTART_WAIT_MS / 1000} giây)…")
     }
 
     private fun isDebuggable(): Boolean = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
@@ -320,15 +372,15 @@ class MainActivity : AppCompatActivity(), TrackableScreen {
     private fun buildUi(): View {
         val (root, content) = ui.screen("Tracking Demo", "Tracking SDK 2.0 · tracking-proto:2.0.0")
 
-        info = ui.infoRows(ui.card(content, "Thông tin"), listOf("Server", "Service id", "User", "Session", "Device id"))
+        info = ui.infoRows(ui.card(content, "Thông tin"), listOf("Server", "Service id", "Đồng ý", "User", "Session", "Device id"))
 
         ui.noteCard(
             content, "Cách dùng",
             "• Mỗi nút gọi một hàm của SDK; khung xám là lệnh được gọi.\n" +
                 "• Nhãn \"gửi ngay\": event lên server trong vài giây, kèm các event đang chờ. \"theo lô\": sau tối đa " +
-                "30 giây hoặc khi đủ 50 event, chỉ khi app đang mở và có mạng.\n" +
+                "15 giây hoặc khi đủ 20 event, chỉ khi app đang mở và có mạng.\n" +
                 "• Kết quả xem ở khung Log SDK cuối màn: EVENT = SDK đã ghi event, BATCH = một lô được gửi, " +
-                "RESPONSE = server trả về (HTTP 200 là thành công).\n" +
+                "RESPONSE = server trả về (HTTP 2xx là thành công).\n" +
                 "• Lúc mở app SDK đã tự gửi open_page (7, màn home) và app_open (1, 26 extra về thiết bị, nguồn cài, deeplink " +
                 "và chữ ký sig để server kiểm tra; login_success cũng có sig).",
         )
@@ -379,6 +431,20 @@ class MainActivity : AppCompatActivity(), TrackableScreen {
             "Tab Tin mới (new)",
         ) { switchTab("new") }
         ui.button(pages, "Tab Nổi bật (hot)") { switchTab("hot") }
+
+        val consent = ui.card(content, "Đồng ý thu dữ liệu", "SDK mặc định không thu gì tới khi app gọi setConsent(true).")
+        ui.action(
+            consent, "Đồng ý", null, DemoUi.Send.NONE,
+            "tracker.setConsent(true)",
+            "Người dùng đồng ý: SDK đọc định danh, ghi và gửi event. Lựa chọn được SDK lưu ngay cho các lần mở sau.",
+            "Đồng ý",
+        ) { setConsent(true) }
+        ui.action(
+            consent, "Rút đồng ý", null, DemoUi.Send.NONE,
+            "tracker.setConsent(false)",
+            "Hủy request đang gửi, xóa hàng đợi và dữ liệu SDK trên máy; từ đây event bị bỏ, không lưu.",
+            "Rút đồng ý",
+        ) { setConsent(false) }
 
         val account = ui.card(content, "Tài khoản", "Chỉ cần nếu app có đăng nhập. Khách có user_id = -1.")
         ui.action(
@@ -458,8 +524,12 @@ class MainActivity : AppCompatActivity(), TrackableScreen {
 
     companion object {
         private const val CHANNEL_ID = "demo"
-        private const val EXTRA_FROM_NOTIFICATION = "from_notification"
-        private const val RESTART_WAIT_MS = 5_000L
+        private const val EXTRA_NOTIFY_TOKEN = "vcc.tracking.demo.NOTIFY_TOKEN"
+        private const val RESTART_WAIT_MS = 20_000L
+        private const val IDLE_WAIT_MS = 2_000L
+        private const val MAX_LINK_CHARS = 512
+        private const val MAX_LINK_PARAMS = 12
+        private val SAFE_NAME = Regex("[A-Za-z0-9_]{1,32}")
         private val SAFE_VALUE = Regex("[A-Za-z0-9._-]{1,128}")
     }
 }

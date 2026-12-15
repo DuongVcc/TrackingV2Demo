@@ -1,6 +1,6 @@
 # Tracking Demo
 
-App Android nhỏ minh họa cách tích hợp Tracking SDK 2.0 (`vcc.tracking.core:tracking-proto:2.0.0`). Mỗi nút trên màn hình
+App Android nhỏ minh họa cách tích hợp Tracking SDK 2.0 (`vcc.tracking.core:tracking-proto:2.0.1`). Mỗi nút trên màn hình
 gọi một chức năng của SDK; khung log ở cuối màn hiện event SDK ghi nhận, lô gửi đi và response của server.
 Hướng dẫn tích hợp đầy đủ: [TaiLieuTichHop.html](TaiLieuTichHop.html) (tải về rồi mở bằng trình duyệt).
 
@@ -35,7 +35,7 @@ Mở bằng Android Studio cũng được (File → Open thư mục này). Log S
 |---|---|
 | `app/build.gradle.kts`, `settings.gradle.kts` | Repo release và dòng `implementation` của SDK |
 | `DemoApp.kt` | Tạo tracker một lần trong `Application`, `setUserId`, khung log (`debugListener`) |
-| `MainActivity.kt` | `trackAppOpen` / `onDeeplink`, `TrackableScreen`, tab (`setPage`), event riêng / force / flush, `Click`, đăng nhập / hủy / đăng xuất, quyền + thông báo, nguồn cài, `InstallLink`, deeplink hoãn |
+| `MainActivity.kt` | hỏi đồng ý lần đầu (`setConsent`), `trackAppOpen` / `onDeeplink`, `TrackableScreen`, tab (`setPage`), event riêng / force / flush, `Click`, đăng nhập / hủy / đăng xuất, quyền + thông báo, nguồn cài, `InstallLink`, deeplink hoãn |
 | `DetailActivity.kt` | Màn thứ hai (`page_id` `detail`), đích của deeplink |
 | `event/OpenApp.kt`, `event/ViewItem.kt` | Event `app_open` và event riêng của app |
 | `AndroidManifest.xml` | `android:name` của Application, `singleTop` + deeplink `trackingbasic://` |

@@ -119,11 +119,11 @@ footer { margin-top: 48px; color: var(--fg-soft); font-size: 13px; }
 <main>
 <header class="hero">
   <h1>Tích hợp Tracking SDK 2.0 vào app Android</h1>
-  <p class="lead">Gửi event lên server App Tracking Bank (<code>LogBatch</code>, <code>https://lg.lotus.vn/aptklin</code>), cùng định dạng với SDK iOS. <b>Phần Bắt buộc</b> là đủ để chạy; các phần <b>Tùy chọn</b> chỉ làm khi app cần. Mọi đoạn code trong trang đều có trong <a href="#demo">app demo <code>TrackingDemo</code></a>, đã chạy thử trên Android 17.</p>
+  <p class="lead">Gửi event lên server App Tracking Bank (<code>LogBatch</code>, production <code>https://lg.lotus.vn/aptklin</code>), cùng định dạng với SDK iOS. <b>Phần Bắt buộc</b> là đủ để chạy; các phần <b>Tùy chọn</b> chỉ làm khi app cần. Mọi đoạn code trong trang đều có trong <a href="#demo">app demo <code>TrackingDemo</code></a>, đã chạy thử trên Android 17.</p>
   <div class="meta">
-    <span class="chip">Thư viện <b>vcc.tracking.core:tracking-proto:2.0.0</b></span>
+    <span class="chip">Thư viện <b>vcc.tracking.core:tracking-proto:2.0.1</b></span>
     <span class="chip">Repo <b>release</b></span>
-    <span class="chip">Cập nhật <b>11/12/2026</b></span>
+    <span class="chip">Cập nhật <b>14/12/2026</b></span>
   </div>
 </header>
 
@@ -165,8 +165,9 @@ footer { margin-top: 48px; color: var(--fg-soft); font-size: 13px; }
     }
 }</code></pre></div>
 <div class="code"><div class="code-title">app/build.gradle.kts</div><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">dependencies {
-    implementation("vcc.tracking.core:tracking-proto:2.0.0")
-}</code></pre></div></li>
+    implementation("vcc.tracking.core:tracking-proto:2.0.1")
+}</code></pre></div>
+<p>Ghi version cố định (không dùng <code>+</code> / <code>latest</code>). Mỗi version chỉ phát hành một lần; nên bật <a href="https://docs.gradle.org/current/userguide/dependency_verification.html">Gradle dependency verification</a> (<code>./gradlew --write-verification-metadata sha256 help</code>) và đối chiếu SHA-256 với mục phiên bản trong CHANGELOG của SDK: file đổi mà version không đổi thì build dừng.</p></li>
 <li><b>Tạo event <code>app_open</code>.</b> Một dòng, đặt ở package nào cũng được. (demo: <code>OpenApp.kt</code>)
 <div class="code"><div class="code-title">OpenApp.kt</div><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">import mine.tracking.proto.EventIds
 import mine.tracking.proto.ProtoEvent
@@ -186,21 +187,32 @@ class OpenApp : ProtoEvent(EventIds.APP_OPEN)</code></pre></div></li>
     }
 
     companion object {
-        // Id hàng đợi trong máy, KHÔNG gửi lên server: chọn một số &gt; 0 rồi giữ nguyên mãi
-        // (đổi số thì event đang chờ gửi của số cũ không được gửi nữa).
-        const val SERVICE_ID = 9001
-        // URL production: chỉ dùng cho bản phát hành (xem lưu ý bên dưới).
-        const val TRACKING_URL = "https://lg.lotus.vn/aptklin"
+        // Id hàng đợi trong máy, KHÔNG gửi lên server: app tự chọn một số &gt; 0 của riêng mình rồi giữ nguyên mãi
+        // (đổi số thì event đang chờ gửi của số cũ không được gửi nữa). Không cần trùng số của app demo.
+        const val SERVICE_ID = 1
+        // URL theo loại build (build.gradle.kts, xem lưu ý bên dưới): bản debug gửi lên server test,
+        // chỉ bản phát hành gửi lên production.
+        const val TRACKING_URL = BuildConfig.TRACKING_URL
         lateinit var tracker: LogBatchTracker
             private set
     }
 }</code></pre></div>
 <div class="note warn">
+<p><b>SDK mặc định không thu gì tới khi người dùng đồng ý.</b> Sau khi người dùng đồng ý ở màn / hộp thoại quyền riêng tư của app, gọi <code>MyApplication.tracker.setConsent(true)</code> (SDK lưu lại, lần mở sau không cần gọi lại); từ chối thì <code>setConsent(false)</code>. Chưa gọi thì không có event nào được ghi hay gửi, trừ <code>app_open</code> của lần mở đó được giữ trong bộ nhớ và gửi ngay khi đồng ý. Xem <a href="#dong-y">Quyền riêng tư</a>.</p>
+</div>
+<div class="note warn">
 <p><b>Chỉ tạo một tracker cho cả app</b>, và tạo trong <code>Application.onCreate</code> (trước activity đầu tiên). Tạo hai lần thì mỗi lần app quay lại từ nền sẽ gửi hai <code>resume_app</code>; tạo muộn thì mất <code>open_page</code> của màn đầu.</p>
 </div>
 <div class="note warn">
-<p><b>Không gửi dữ liệu test lên URL production</b> khi chưa được team server / team data đồng ý: event của bản debug sẽ lẫn vào số liệu thật và không tách ra được. Khi phát triển, cho bản debug gửi lên server giả (<a href="#demo">app demo</a> có <code>tools/mock_server.py</code>) hoặc server test do team server cấp, ví dụ đặt URL theo loại build bằng <code>buildConfigField</code>.</p>
-</div></li>
+<p><b>Không gửi dữ liệu test lên URL production</b> khi chưa được team server / team data đồng ý: event của bản debug sẽ lẫn vào số liệu thật và không tách ra được. URL production (<code>https://lg.lotus.vn/aptklin</code>) chỉ dùng cho bản phát hành; bản debug gửi lên server test do team server cấp hoặc server giả (<a href="#demo">app demo</a> có <code>tools/mock_server.py</code>). Đặt URL theo loại build:</p>
+</div>
+<div class="code"><div class="code-title">app/build.gradle.kts</div><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">android {
+    buildFeatures { buildConfig = true }
+    buildTypes {
+        debug { buildConfigField("String", "TRACKING_URL", "\"https://&lt;server-test-do-team-server-cấp&gt;\"") }
+        release { buildConfigField("String", "TRACKING_URL", "\"https://lg.lotus.vn/aptklin\"") }
+    }
+}</code></pre></div></li>
 <li><b>Gọi ở activity mở đầu.</b> (demo: <code>MainActivity.kt</code>)
 <div class="code"><div class="code-title">Activity mở đầu</div><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -231,7 +243,7 @@ public class MyApplication extends Application {
     @Override public void onCreate() {
         super.onCreate();
         tracker = LogBatchTracker.create(this,
-                new LogBatchConfig.Builder(9001, "https://lg.lotus.vn/aptklin") // production: chỉ cho bản phát hành
+                new LogBatchConfig.Builder(1, BuildConfig.TRACKING_URL) // URL theo loại build, như bản Kotlin
                         .logJson(BuildConfig.DEBUG)
                         .build());
     }
@@ -258,7 +270,7 @@ public class MyApplication extends Application {
 <li>Event có dữ liệu lớn hơn 64 KB bị bỏ (log lỗi), không lưu, không gửi.</li>
 <li><code>app_open</code> và <code>login_success</code> có thêm <code>extra["sig"]</code>: chữ ký (HMAC) SDK tự tính để server kiểm tra dữ liệu không bị sửa. App không cần làm gì.</li>
 <li>Lưu SQLite (tối đa 2.000 event, 7 ngày), gom lô (15 giây hoặc 20 event, mỗi lô dưới 1 MB), chỉ gửi khi có mạng và app ở foreground; app bị tắt thì gửi bù ở lần mở sau.</li>
-<li>Gửi lỗi: chỉ HTTP 200 là thành công. Lỗi mạng, timeout, 5xx, 429 thì thử lại tối đa 5 lần trong chu kỳ (chờ 2s → 4s → 8s → 16s → 32s), hết lượt thì event nằm lại máy chờ chu kỳ sau; HTTP 4xx khác (400, 401, 403, 413…) thì bỏ lô ngay. Extra <code>stacktrace</code> (event 13), <code>request</code> / <code>response</code> (event 29) được cắt còn 4 KB.</li>
+<li>Gửi lỗi: mọi HTTP 2xx là thành công. Lỗi mạng, timeout, 5xx, 429 thì thử lại tối đa 5 lần trong chu kỳ (chờ 2s → 4s → 8s → 16s → 32s), hết lượt thì event nằm lại máy chờ chu kỳ sau; HTTP 413 (lô quá lớn) thì chia đôi lô và gửi lại, không bỏ event; HTTP 4xx khác (400, 401, 403, 405…) thì bỏ lô ngay (logcat ghi mã và mô tả lỗi của server); HTTP 3xx (redirect) thì thử lại, SDK không đi theo redirect nên URL server phải là địa chỉ cuối, đúng <code>https</code>. Extra <code>stacktrace</code> (event 13), <code>request</code> / <code>response</code> (event 29) được cắt còn 4 KB.</li>
 </ul>
 <p>Người dùng là khách (<code>user_id = "-1"</code>) cho đến khi app gọi <code>setUserId</code> / <code>loginSuccess</code> (<a href="#dang-nhap">tùy chọn</a>).</p>
 </div>
@@ -296,7 +308,7 @@ MyApplication.tracker.loginSuccess(
         .hashPhone(phone)          // chỉ gửi SHA-256, không lưu số gốc (tùy chọn; có hashEmail)
 )
 // hashPhone chuẩn hóa trước khi băm: "0912 345 678", "+84912345678", "0084912345678" → cùng hash của 84912345678.
-// Số bắt đầu bằng 0 được coi là số Việt Nam: số nước ngoài phải truyền dạng "+<mã nước><số>", vd "+6591234567".
+// Số bắt đầu bằng 0 được coi là số Việt Nam: số nước ngoài phải truyền dạng "+&lt;mã nước&gt;&lt;số&gt;", vd "+6591234567".
 
 // Thoát màn đăng nhập giữa chừng (3003)
 MyApplication.tracker.track(LoginCancel("google"))
@@ -307,15 +319,15 @@ MyApplication.tracker.logout(Logout("user_action"))   // hoặc "token_expired"<
 
 <section id="dong-y">
 <h2>Quyền riêng tư: đồng ý, xóa dữ liệu, sao lưu</h2>
-<p>Chỉ cần nếu app có màn hỏi người dùng đồng ý thu dữ liệu (GDPR, chính sách riêng của app). Không bật thì SDK hoạt động như mặc định.</p>
-<div class="code"><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">// Application.onCreate: chờ người dùng đồng ý
-LogBatchConfig.Builder(SERVICE_ID, TRACKING_URL)
-    .requireConsent(true)
-    .build()
-
-// Người dùng trả lời ở màn đồng ý (SDK lưu lại, lần mở app sau không cần gọi lại)
+<p><b>Bắt buộc với mọi app.</b> SDK mặc định (<code>requireConsent = true</code>) không thu gì tới khi app gọi <code>setConsent(true)</code>.</p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">// Người dùng trả lời ở màn đồng ý của app (SDK ghi lựa chọn ngay trong lệnh gọi, lần mở app sau không cần gọi lại)
 MyApplication.tracker.setConsent(true)    // hoặc false
 MyApplication.tracker.hasConsent()        // lựa chọn hiện tại
+
+// Chỉ khi app đã có cơ sở pháp lý khác / đã hỏi đồng ý trước khi tạo tracker: coi như đã đồng ý
+LogBatchConfig.Builder(SERVICE_ID, TRACKING_URL)
+    .requireConsent(false)
+    .build()
 
 // Xóa mọi event đang lưu trên máy (đăng xuất, người dùng yêu cầu xóa dữ liệu)
 MyApplication.tracker.clearUserEvent { count -&gt;
@@ -323,9 +335,10 @@ MyApplication.tracker.clearUserEvent { count -&gt;
     else Log.d("App", "Đã xóa $count event")
 }</code></pre></div>
 <ul>
-<li><b>Chưa trả lời / từ chối</b>: SDK không đọc <code>ANDROID_ID</code>, GAID, App Set ID, IP public, tên thiết bị và <b>không gửi</b>; event vẫn được lưu trên máy (tối đa 2.000 event, 7 ngày) và được gửi khi người dùng đồng ý. Event lưu lúc chưa đồng ý không có <code>keychainInstallId</code>, <code>ifa</code>, <code>appSetId</code>, <code>local_ip</code>; <code>device_id</code> của lô vẫn có vì lô được dựng lúc gửi.</li>
-<li><b>Từ chối và xóa luôn</b> dữ liệu đang lưu: <code>setConsent(false)</code> rồi <code>clearUserEvent()</code>.</li>
-<li><code>clearUserEvent</code> (giống SDK iOS) xóa event chưa gửi / đang retry và hủy request đang gửi dở. Dữ liệu <b>đã gửi lên server</b> thì SDK không thu hồi được: yêu cầu xóa gửi cho team server kèm <code>user_id</code> và <code>device_id</code> (<code>tracker.devices.deviceId</code>).</li>
+<li><b>Chưa trả lời / từ chối</b>: SDK không thu và không lưu gì: không đọc <code>ANDROID_ID</code>, GAID, App Set ID, IP public, tên thiết bị, nguồn cài, ngôn ngữ bàn phím, dấu hiệu root; không ghi marker crash, trạng thái phiên; event app track bị bỏ (không lưu chờ). Riêng <code>app_open</code> của lần mở này được giữ trong bộ nhớ (chưa thu extra) và gửi ngay khi người dùng đồng ý trong lần mở đó. <code>fetchDeferredDeeplink</code> trả <code>null</code> và <code>fetchInstallReferrer</code> trả <code>status = NO_CONSENT</code>: gọi lại sau khi đồng ý.</li>
+<li><b>Rút đồng ý</b> (<code>setConsent(false)</code> sau khi đã đồng ý): SDK hủy request đang gửi, xóa hàng đợi và mọi dữ liệu SDK trên máy như <code>clearUserEvent</code> (trừ lựa chọn đồng ý), rồi dừng thu.</li>
+<li>Gọi <code>LogBatchTracker.create</code> lần hai với cùng service id mà cấu hình mới có <code>requireConsent(true)</code>: tracker đang chạy áp mức chặt hơn (dừng thu tới khi <code>setConsent(true)</code>, nếu chưa có lựa chọn đã lưu).</li>
+<li><code>clearUserEvent</code> (giống SDK iOS) xóa event chưa gửi / đang retry (DB ghi đè nội dung đã xóa), hủy request đang gửi dở (từ lúc gọi tới khi xóa xong không gửi thêm lô nào) và xóa mọi file của SDK trên máy: trạng thái phiên, marker crash, cache nguồn cài, marker lần mở đầu và deeplink hoãn. Lựa chọn đồng ý được giữ lại. Lần mở app sau được tính như lần cài mới (<code>isFirstOpen = true</code>, nguồn cài đọc lại từ Play). Dữ liệu <b>đã gửi lên server</b> thì SDK không thu hồi được: yêu cầu xóa gửi cho team server kèm <code>user_id</code> và <code>device_id</code> (<code>tracker.devices.deviceId</code>).</li>
 </ul>
 <h3>Dữ liệu SDK thu và gửi</h3>
 <p>Liệt kê để app khai báo trong chính sách quyền riêng tư và mục An toàn dữ liệu trên Play Console:</p>
@@ -390,7 +403,8 @@ tracker.track(PermissionResult("notification", if (granted) "granted" else "deni
 // Nhận push (2008, SDK tự điền appState = foreground / background), vd trong FirebaseMessagingService.onMessageReceived
 tracker.track(NotifyReceive(type = "promo", notifyType = "fcm", subType = "new_item", ownerId = "sp-3"))
 
-// Người dùng bấm thông báo (2009); targetPath tự lấy từ deeplinkUrl
+// Người dùng bấm thông báo (2009); targetPath tự lấy từ deeplinkUrl. Chỉ track khi intent đến từ PendingIntent của
+// chính app (activity nhận link là exported: app khác tự thêm extra được); demo gắn mã ngẫu nhiên riêng của app vào intent
 tracker.track(NotifyClick(type = "promo", notifyType = "fcm", ownerId = "sp-3", deeplinkUrl = intent.dataString))
 
 // Lỗi API (29): gắn interceptor vào OkHttpClient của app, SDK tự báo HTTP ≥ 400 và lỗi mạng (không gửi query, header, body)
@@ -427,18 +441,20 @@ tracker.track(Search(keyword = "vnm", searchScope = "stock", resultCount = 12))<
 </table>
 <p>Xoay màn hình không đóng bài: lượt đọc chuyển sang Activity mới; gọi lại <code>trackPost</code> cùng <code>post_id</code> trả về lượt đang mở, không gửi <code>open_post</code> thứ hai. Nếu hệ thống dừng process khi app ở nền thì <code>close_post</code> của lượt đó bị mất.</p>
 <h3>Trang web trong WebView</h3>
-<p>Gắn cầu nối <b>trước</b> <code>loadUrl</code>. Native tự gắn <code>DeviceContext</code>, <code>user_id</code>, <code>page_id</code> / <code>page_load_id</code> hiện tại. Web chỉ gửi được <code>click</code> (2007) và <code>view_component</code> (3031), khi trang chính là <code>https</code> của host được phép (đúng host hoặc subdomain); tối đa 30 event / 10 giây, 32 key extra.</p>
-<div class="code"><div class="code-title">Kotlin</div><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">tracker.attachWebView(webView, listOf("example.vn"))
+<p>Gắn cầu nối <b>trước</b> <code>loadUrl</code>, trên main thread. Native tự gắn <code>DeviceContext</code>, <code>user_id</code>, <code>page_id</code> / <code>page_load_id</code> hiện tại. Web chỉ gửi được <code>click</code> (2007) và <code>view_component</code> (3031); tối đa 30 event / 10 giây, 32 key extra.</p>
+<p>WebView kiểm origin của <b>từng frame</b>: <code>window.TrackingSDK</code> chỉ có trong frame <code>https</code> thuộc host được phép, iframe quảng cáo / bên thứ ba không thấy. Host <code>"example.vn"</code> là đúng host đó; <code>"*.example.vn"</code> là mọi subdomain (không gồm <code>example.vn</code>, cần thì khai cả hai). <code>attachWebView</code> trả <code>false</code> và không gắn gì khi danh sách không có host hợp lệ hoặc Android System WebView của máy quá cũ.</p>
+<div class="code"><div class="code-title">Kotlin</div><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">tracker.attachWebView(webView, listOf("example.vn", "*.example.vn"))
 webView.loadUrl("https://m.example.vn/bai-viet-123")
 // khi bỏ WebView: tracker.detachWebView(webView)</code></pre></div>
-<div class="code"><div class="code-title">JavaScript (trang web, Android)</div><button class="copy" type="button">Copy</button><pre><code>// Android: content / extra là chuỗi JSON (WebView không chuyển object JS sang native)
-if (window.TrackingSDK) {
-  window.TrackingSDK.track(2007,
-    JSON.stringify({ box_id: "box-hot", post_id: "123" }),
-    JSON.stringify({ elementName: "share", position: 1 }));
-}</code></pre></div>
-<p>Cách gọi trên iOS theo tài liệu SDK iOS; trang dùng chung cho hai nền tảng nên bọc lời gọi trong một hàm riêng.</p>
-<div class="note bad"><p>Mọi frame trong WebView (kể cả iframe quảng cáo) đều thấy <code>window.TrackingSDK</code>: chỉ gắn cầu nối cho WebView hiển thị trang của mình.</p></div>
+<div class="code"><div class="code-title">JavaScript (trang web, Android)</div><button class="copy" type="button">Copy</button><pre><code>// content / extra là object; gửi một chuỗi JSON qua postMessage
+function trackApp(eventId, content, extra) {
+  var sdk = window.TrackingSDK;
+  if (sdk &amp;&amp; sdk.postMessage) {
+    sdk.postMessage(JSON.stringify({ eventId: eventId, content: content, extra: extra }));
+  }
+}
+trackApp(2007, { box_id: "box-hot", post_id: "123" }, { elementName: "share", position: 1 });</code></pre></div>
+<p>Trên đa số máy SDK tiêm sẵn <code>TrackingSDK.track(eventId, content, extra)</code> làm đúng việc trên; gọi <code>postMessage</code> như hàm mẫu thì chạy được cả trên WebView không hỗ trợ tiêm script. Cách gọi trên iOS theo tài liệu SDK iOS; trang dùng chung cho hai nền tảng nên bọc lời gọi trong một hàm riêng.</p>
 </section>
 
 <section id="deeplink">
@@ -473,14 +489,15 @@ if (window.TrackingSDK) {
 <p>SDK đọc nguồn cài từ CH Play (Install Referrer) một lần mỗi lượt cài và gửi kèm mọi <code>app_open</code> (<code>installSource</code>, <code>installReferrer</code>, <code>referrerClickId</code>, <code>referrerClickTs</code>, <code>installBeginTs</code>, <code>referrerStatus</code>). Không cần gọi gì thêm. Kết quả lưu trên máy có chữ ký (khóa trong Android Keystore): file bị sửa thì SDK bỏ và đọc lại từ CH Play.</p>
 <h3>Deeplink hoãn</h3>
 <p>Người dùng bấm link khi chưa cài app → CH Play (link có tham số <code>referrer</code>) → cài → mở app: app nhận lại link để mở đúng màn. Trả một lần mỗi lượt cài, chỉ trong 24 giờ sau khi cài. <b>SDK không tự điều hướng.</b></p>
-<div class="code"><div class="code-title">onCreate của activity mở đầu, sau trackAppOpen</div><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">if (savedInstanceState == null) {
+<div class="code"><div class="code-title">onCreate của activity mở đầu, sau trackAppOpen</div><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">// Chưa đồng ý thì luôn null: gọi sau setConsent(true) (lần đầu mở app: ngay sau khi người dùng đồng ý)
+if (savedInstanceState == null &amp;&amp; MyApplication.tracker.hasConsent()) {
     MyApplication.tracker.fetchDeferredDeeplink { link -&gt;    // gọi lại trên main thread
         if (link != null) route(link.uri())                    // link.url / link.target / link.clickId / link.params
     }
 }</code></pre></div>
 <h3>Đọc nguồn cài trong app</h3>
 <div class="code"><button class="copy" type="button">Copy</button><pre><code class="lang-kotlin">MyApplication.tracker.fetchInstallReferrer { info -&gt;      // main thread; cùng dữ liệu với extra của app_open
-    // info.status (OK, SIMULATED, FEATURE_NOT_SUPPORTED…), info.referrer, info.params, info.clickId
+    // info.status (OK, SIMULATED, FEATURE_NOT_SUPPORTED, NO_CONSENT khi chưa đồng ý…), info.referrer, info.params, info.clickId
     if (info.isDebugTrace) showInstallDebugPopup(info)     // chỉ khi link có admdebug=trace: popup kiểm tra link
 }</code></pre></div>
 <h3>Tạo link cài app (<code>InstallLink</code>)</h3>

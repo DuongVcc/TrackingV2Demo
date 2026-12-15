@@ -57,6 +57,31 @@ object DemoPrefs {
     fun setUserId(app: Application, userId: String?) {
         app.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY_USER, userId).apply()
     }
+
+    private const val KEY_NOTIFY_TOKEN = "notify_token"
+    private const val KEY_CONSENT_ASKED = "consent_asked"
+
+    /** Đã hỏi người dùng có đồng ý thu dữ liệu chưa (lựa chọn thì SDK tự lưu, xem `tracker.hasConsent()`). */
+    fun consentAsked(context: Context): Boolean =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_CONSENT_ASKED, false)
+
+    fun setConsentAsked(context: Context) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_CONSENT_ASKED, true).apply()
+    }
+
+    /**
+     * Mã ngẫu nhiên riêng của app (lưu trong prefs, app khác không đọc được), gắn vào intent của thông báo: chỉ intent
+     * mang đúng mã mới được tính là bấm thông báo, intent từ app ngoài tự thêm extra không track được `notify_click`.
+     */
+    @Synchronized
+    fun notifyToken(context: Context): String {
+        val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        prefs.getString(KEY_NOTIFY_TOKEN, null)?.let { return it }
+        val bytes = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+        val token = bytes.joinToString("") { "%02x".format(it) }
+        prefs.edit().putString(KEY_NOTIFY_TOKEN, token).apply()
+        return token
+    }
 }
 
 /**
@@ -69,8 +94,15 @@ object DemoLog {
     private val lines = ArrayDeque<String>()
     private var onChange: (() -> Unit)? = null
 
-    /** Số response server đã nhận (đọc trên main thread); [MainActivity] dùng để chờ lô cuối trước khi khởi động lại. */
-    var responses: Int = 0
+    /** Số lô đã dựng để gửi (BATCH, đọc trên main thread). */
+    var batches: Int = 0
+        private set
+
+    /**
+     * Có lô đã gửi mà chưa có response (BATCH rồi chưa có RESPONSE, đọc trên main thread); [MainActivity] dùng để chờ
+     * lô cuối trước khi khởi động lại. Lỗi mạng không có RESPONSE nên cờ này giữ tới lô sau.
+     */
+    var awaitingResponse: Boolean = false
         private set
 
     val listener: DebugLogListener = DebugLogListener { kind, eventId, json ->
@@ -81,7 +113,14 @@ object DemoLog {
             DebugLogListener.Kind.RESPONSE -> "RESPONSE HTTP $eventId"
         }
         main.post {
-            if (kind == DebugLogListener.Kind.RESPONSE) responses++
+            when (kind) {
+                DebugLogListener.Kind.BATCH -> {
+                    batches++
+                    awaitingResponse = true
+                }
+                DebugLogListener.Kind.RESPONSE -> awaitingResponse = false
+                else -> Unit
+            }
             add(line)
         }
     }
